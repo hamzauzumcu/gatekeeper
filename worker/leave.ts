@@ -209,7 +209,7 @@ export async function updateLeaveReason(
 }
 
 // Load one request with its employee name joined in (the shape the UI expects).
-async function getLeaveRequest(db: D1Database, id: number): Promise<LeaveRequestRow | null> {
+export async function getLeaveRequest(db: D1Database, id: number): Promise<LeaveRequestRow | null> {
   const row = await db
     .prepare(
       `SELECT lr.id, lr.submission_id, lr.respondent_id, lr.employee_id,

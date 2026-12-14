@@ -40,6 +40,7 @@ import {
   type LeaveImportRow,
 } from './leave'
 import { handleLeaveTallyWebhook } from './leave-tally'
+import { handleMcpRequest } from './mcp'
 import { isLeaveTypeKey } from '../shared/leave-types'
 import {
   createMentionNotifications,
@@ -1104,6 +1105,10 @@ app.delete('/api/leave/:id', async (c) => {
   }
   return c.json({ ok: true })
 })
+
+// MCP server for AI agents: list pending/approved leave, see who is off, approve
+// or reject. Same Bearer session token as the dashboard; needs manage_leave.
+app.all('/api/mcp', (c) => handleMcpRequest(c))
 
 // ── Saved filters (shared, team-wide presets) ──────────────────────────────
 
