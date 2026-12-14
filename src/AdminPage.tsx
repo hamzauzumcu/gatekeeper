@@ -378,7 +378,9 @@ export default function AdminPage({ user }: { user: User }) {
 
               {selectedUser && (
                 <div className="border-t pt-4">
-                  <ApiKeysSection user={selectedUser} />
+                  {/* key= remounts per user, so a create still in flight for the previous user
+                      can never show its key under the newly selected one. */}
+                  <ApiKeysSection key={selectedUser.id} user={selectedUser} />
                 </div>
               )}
             </CardContent>

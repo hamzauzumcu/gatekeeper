@@ -108,11 +108,11 @@ export default function ApiKeysSection({ user }: { user: AdminUser }) {
         <Alert>
           <AlertDescription className="space-y-2">
             <p className="font-medium text-foreground">
-              Key “{created.name}” created. Copy it now: it won't be shown again.
+              Key “{created.name}” created for {user.full_name}. Copy it now: it won't be shown again.
             </p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 text-xs">{created.key}</code>
-              <Button size="sm" variant="outline" onClick={() => copy('key', created.key)}>
+              <Button size="sm" variant="outline" onClick={() => copy('key', created.key)} aria-label="Copy API key">
                 <HugeiconsIcon icon={copied === 'key' ? Tick02Icon : Copy01Icon} className="size-4" />
               </Button>
             </div>
@@ -155,8 +155,12 @@ export default function ApiKeysSection({ user }: { user: AdminUser }) {
         </ul>
       )}
 
+      <Label htmlFor={`api-key-name-${user.id}`} className="sr-only">
+        New key name
+      </Label>
       <div className="flex gap-2">
         <Input
+          id={`api-key-name-${user.id}`}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void create()}
