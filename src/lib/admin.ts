@@ -68,3 +68,40 @@ function serialize(input: AdminUserInput, isCreate: boolean) {
   if (input.password) body.password = input.password
   return body
 }
+
+// ── API keys (Admin → Users → a user). Keys work only on the MCP endpoint. ──
+
+export type ApiKey = {
+  id: number
+  username: string
+  name: string
+  prefix: string
+  created_by: string | null
+  created_at: string
+  last_used_at: string | null
+}
+
+export async function fetchApiKeys(userId: number): Promise<ApiKey[]> {
+  const res = await apiFetch(`/api/admin/users/${userId}/api-keys`)
+  const data = (await res.json()) as { ok: boolean; apiKeys?: ApiKey[]; error?: string }
+  if (!res.ok || !data.ok) throw new Error(data.error ?? 'Failed to load API keys')
+  return data.apiKeys ?? []
+}
+
+// Returns the plain key, which the server never shows again.
+export async function createApiKey(userId: number, name: string): Promise<{ key: string; apiKey: ApiKey }> {
+  const res = await apiFetch(`/api/admin/users/${userId}/api-keys`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  const data = (await res.json()) as { ok: boolean; key?: string; apiKey?: ApiKey; error?: string }
+  if (!res.ok || !data.ok || !data.key || !data.apiKey) throw new Error(data.error ?? 'Failed to create API key')
+  return { key: data.key, apiKey: data.apiKey }
+}
+
+export async function deleteApiKey(userId: number, keyId: number): Promise<void> {
+  const res = await apiFetch(`/api/admin/users/${userId}/api-keys/${keyId}`, { method: 'DELETE' })
+  const data = (await res.json()) as { ok: boolean; error?: string }
+  if (!res.ok || !data.ok) throw new Error(data.error ?? 'Failed to revoke API key')
+}

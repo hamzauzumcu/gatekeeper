@@ -5,10 +5,10 @@
 // POST to /api/mcp and is answered with a single application/json response; no
 // SSE stream and no Mcp-Session-Id, which is all a tools-only server needs.
 //
-// Auth: the same Bearer session token the dashboard uses (POST /api/login issues
-// one per login, and it does not expire). Every tool needs the manage_leave
-// permission, and approvals are stamped with the token's user as reviewer, so an
-// agent acts exactly as the person whose token it holds.
+// Auth: Bearer API key created in Admin → Users (gk_…, see worker/api-keys.ts),
+// or a dashboard session token. Every tool needs the manage_leave permission,
+// and approvals are stamped with the key's user as reviewer, so an agent acts
+// exactly as the person the key belongs to.
 
 import type { Context } from 'hono'
 import type { Auth } from './permissions'
@@ -351,7 +351,7 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
 
   const auth = c.get('auth') as Auth | null
   if (!auth) {
-    return c.json(rpcError(null, -32001, 'Authentication required: send Authorization: Bearer <token>'), 401, {
+    return c.json(rpcError(null, -32001, 'Authentication required: send Authorization: Bearer <API key>'), 401, {
       'WWW-Authenticate': 'Bearer realm="gatekeeper"',
     })
   }

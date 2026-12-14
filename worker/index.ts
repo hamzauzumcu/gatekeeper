@@ -41,6 +41,7 @@ import {
 } from './leave'
 import { handleLeaveTallyWebhook } from './leave-tally'
 import { handleMcpRequest } from './mcp'
+import { createApiKey, deleteApiKey, isApiKey, listApiKeys, resolveApiKey } from './api-keys'
 import { isLeaveTypeKey } from '../shared/leave-types'
 import {
   createMentionNotifications,
@@ -1107,8 +1108,16 @@ app.delete('/api/leave/:id', async (c) => {
 })
 
 // MCP server for AI agents: list pending/approved leave, see who is off, approve
-// or reject. Same Bearer session token as the dashboard; needs manage_leave.
-app.all('/api/mcp', (c) => handleMcpRequest(c))
+// or reject. Accepts an API key from Admin → Users (gk_…) or a dashboard session
+// token as Bearer; needs manage_leave. API keys work here and nowhere else.
+app.all('/api/mcp', async (c) => {
+  if (!c.get('auth')) {
+    const m = /^Bearer\s+(.+)$/i.exec((c.req.header('Authorization') ?? '').trim())
+    const token = m ? m[1].trim() : ''
+    if (isApiKey(token)) c.set('auth', await resolveApiKey(c.env.DB, token))
+  }
+  return handleMcpRequest(c)
+})
 
 // ── Saved filters (shared, team-wide presets) ──────────────────────────────
 
@@ -1509,6 +1518,41 @@ app.patch('/api/admin/users/:id', async (c) => {
   })
   if (!result.ok) return c.json({ ok: false, error: result.error }, (result.status ?? 400) as ContentfulStatusCode)
   return c.json({ ok: true, user: result.user })
+})
+
+// ── Admin: per-user API keys (for agents using the MCP endpoint) ─────────────
+
+async function usernameForId(db: D1Database, raw: string): Promise<string | null> {
+  const id = Number(raw)
+  if (!Number.isInteger(id) || id <= 0) return null
+  const row = await db.prepare(`SELECT username FROM users WHERE id = ?`).bind(id).first<{ username: string }>()
+  return row?.username ?? null
+}
+
+app.get('/api/admin/users/:id/api-keys', async (c) => {
+  const username = await usernameForId(c.env.DB, c.req.param('id'))
+  if (!username) return c.json({ ok: false, error: 'user not found' }, 404)
+  return c.json({ ok: true, apiKeys: await listApiKeys(c.env.DB, username) })
+})
+
+// Create a key; the response carries the plain key, which is never shown again.
+app.post('/api/admin/users/:id/api-keys', async (c) => {
+  const username = await usernameForId(c.env.DB, c.req.param('id'))
+  if (!username) return c.json({ ok: false, error: 'user not found' }, 404)
+  const body: { name?: unknown } = await c.req.json().catch(() => ({}))
+  const auth = c.get('auth') as Auth
+  const result = await createApiKey(c.env.DB, username, typeof body.name === 'string' ? body.name : '', auth.username)
+  if (!result.ok) return c.json({ ok: false, error: result.error }, (result.status ?? 400) as ContentfulStatusCode)
+  return c.json({ ok: true, key: result.key, apiKey: result.apiKey })
+})
+
+app.delete('/api/admin/users/:id/api-keys/:keyId', async (c) => {
+  const username = await usernameForId(c.env.DB, c.req.param('id'))
+  if (!username) return c.json({ ok: false, error: 'user not found' }, 404)
+  const keyId = Number(c.req.param('keyId'))
+  if (!Number.isInteger(keyId) || keyId <= 0) return c.json({ ok: false, error: 'invalid key id' }, 400)
+  if (!(await deleteApiKey(c.env.DB, username, keyId))) return c.json({ ok: false, error: 'key not found' }, 404)
+  return c.json({ ok: true })
 })
 
 // Tally webhook — new form responses arrive automatically
