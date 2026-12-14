@@ -14,6 +14,7 @@ import type { Context } from 'hono'
 import type { Auth } from './permissions'
 import { getLeaveRequest, listLeaveRequests, reviewLeaveRequest, type LeaveRequestRow } from './leave'
 import { leaveTypeLabel, resolveLeaveType } from '../shared/leave-types'
+import { leaveSpan } from '../shared/leave-dates'
 
 const SERVER_INFO = { name: 'gatekeeper-leave', version: '1.0.0' }
 
@@ -50,8 +51,8 @@ const TOOLS = [
     description:
       'List leave (time-off) requests, newest submission first. Defaults to the ones waiting ' +
       'for a decision (status "pending"). Filter by employee name and by a date range the ' +
-      'leave overlaps (requests with no valid YYYY-MM-DD start date are left out when a ' +
-      'date filter is set).',
+      'leave overlaps. A request with no end date covers its start plus working_days; ' +
+      'requests with no valid YYYY-MM-DD start date are left out when a date filter is set.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -160,26 +161,20 @@ function optionalDate(args: ToolArgs, key: string): string | null {
   return v.trim()
 }
 
+// Only a real JSON number counts: Number(true) is 1 and Number([12]) is 12, and a
+// malformed call must not approve or reject some other request.
 function requiredId(args: ToolArgs): number {
-  const id = Number(args.id)
-  if (!Number.isInteger(id) || id <= 0) throw new ToolError('id must be a positive integer')
+  const id = args.id
+  if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
+    throw new ToolError('id must be a positive integer')
+  }
   return id
-}
-
-// The days a request covers, as ISO strings. Dates are stored as submitted, so
-// anything that isn't YYYY-MM-DD can't be placed on a calendar (null). A missing
-// end means a single day; an end before the start (a form typo) is read as the
-// start day alone rather than dropping the request.
-function leaveSpan(row: LeaveRequestRow): { start: string; end: string } | null {
-  const start = row.start_date?.trim() ?? ''
-  if (!ISO_DATE.test(start)) return null
-  const end = row.end_date?.trim() ?? ''
-  if (!ISO_DATE.test(end) || end < start) return { start, end: start }
-  return { start, end }
 }
 
 function overlaps(row: LeaveRequestRow, from: string | null, to: string | null): boolean {
   if (!from && !to) return true
+  // Same span the dashboard calendar draws: an explicit end date, else the start
+  // plus working_days. Requests without a usable start date can't be placed.
   const span = leaveSpan(row)
   if (!span) return false
   if (from && span.end < from) return false
@@ -294,11 +289,17 @@ function rpcError(id: JsonRpcId, code: number, message: string) {
 
 // Handle one message. Returns null for notifications (nothing to send back).
 async function handleMessage(db: D1Database, auth: Auth, msg: JsonRpcRequest): Promise<object | null> {
-  const isNotification = msg === null || typeof msg !== 'object' || !('id' in msg)
-  if (msg === null || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
-    return isNotification ? null : rpcError(msg.id ?? null, -32600, 'Invalid Request')
+  // Validate before deciding it is a notification, so a body like null, 42 or {}
+  // gets -32600 instead of a silent 202.
+  if (msg === null || typeof msg !== 'object' || Array.isArray(msg)) {
+    return rpcError(null, -32600, 'Invalid Request')
   }
-  if (isNotification) return null // notifications/initialized, notifications/cancelled, …
+  const hasId = 'id' in msg
+  const validId = !hasId || msg.id === null || typeof msg.id === 'string' || typeof msg.id === 'number'
+  if (msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' || !validId) {
+    return rpcError(hasId && validId ? (msg.id ?? null) : null, -32600, 'Invalid Request')
+  }
+  if (!hasId) return null // notifications/initialized, notifications/cancelled, …
   const id = msg.id ?? null
   const params = (msg.params && typeof msg.params === 'object' ? msg.params : {}) as Record<string, unknown>
 
