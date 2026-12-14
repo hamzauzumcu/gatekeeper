@@ -81,9 +81,19 @@ export type ApiKey = {
   last_used_at: string | null
 }
 
+// Read a JSON body without throwing on a non-JSON error page (e.g. a plain-text
+// 500), so the caller shows a readable message instead of a parse error.
+async function readJson<T extends { ok: boolean; error?: string }>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T
+  } catch {
+    return { ok: false, error: `Request failed (HTTP ${res.status})` } as T
+  }
+}
+
 export async function fetchApiKeys(userId: number): Promise<ApiKey[]> {
   const res = await apiFetch(`/api/admin/users/${userId}/api-keys`)
-  const data = (await res.json()) as { ok: boolean; apiKeys?: ApiKey[]; error?: string }
+  const data = await readJson<{ ok: boolean; apiKeys?: ApiKey[]; error?: string }>(res)
   if (!res.ok || !data.ok) throw new Error(data.error ?? 'Failed to load API keys')
   return data.apiKeys ?? []
 }
@@ -95,13 +105,13 @@ export async function createApiKey(userId: number, name: string): Promise<{ key:
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   })
-  const data = (await res.json()) as { ok: boolean; key?: string; apiKey?: ApiKey; error?: string }
+  const data = await readJson<{ ok: boolean; key?: string; apiKey?: ApiKey; error?: string }>(res)
   if (!res.ok || !data.ok || !data.key || !data.apiKey) throw new Error(data.error ?? 'Failed to create API key')
   return { key: data.key, apiKey: data.apiKey }
 }
 
 export async function deleteApiKey(userId: number, keyId: number): Promise<void> {
   const res = await apiFetch(`/api/admin/users/${userId}/api-keys/${keyId}`, { method: 'DELETE' })
-  const data = (await res.json()) as { ok: boolean; error?: string }
+  const data = await readJson<{ ok: boolean; error?: string }>(res)
   if (!res.ok || !data.ok) throw new Error(data.error ?? 'Failed to revoke API key')
 }

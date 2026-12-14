@@ -38,6 +38,7 @@ export default function ApiKeysSection({ user }: { user: AdminUser }) {
   }, [user.id])
 
   async function create() {
+    if (busy) return
     const label = name.trim()
     if (!label) return setError('Give the key a name, e.g. "Leave agent"')
     setBusy(true)
@@ -60,6 +61,8 @@ export default function ApiKeysSection({ user }: { user: AdminUser }) {
     try {
       await deleteApiKey(user.id, k.id)
       setKeys((list) => list.filter((x) => x.id !== k.id))
+      // Don't keep offering a just-created key that is now revoked.
+      if (created && k.prefix === created.key.slice(0, k.prefix.length)) setCreated(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to revoke API key')
     }
@@ -92,6 +95,9 @@ export default function ApiKeysSection({ user }: { user: AdminUser }) {
         An agent uses a key to reach the leave tools at <code className="break-all">{mcpUrl}</code> as{' '}
         {user.full_name}. Keys work only there, not in the dashboard.
       </p>
+      {user.is_active !== 1 && (
+        <p className="text-xs text-amber-600">This user is inactive, so their keys are refused.</p>
+      )}
       {!canManageLeave && (
         <p className="text-xs text-amber-600">
           This user can't manage leave, so a key would be refused until that capability is granted.
