@@ -23,6 +23,7 @@ import {
   type AdminUser,
   type AdminUserInput,
 } from '@/lib/admin'
+import ApiKeysSection from '@/ApiKeysSection'
 
 // The editor works on this draft shape; `id === null` means "creating a new user".
 type Draft = {
@@ -374,6 +375,14 @@ export default function AdminPage({ user }: { user: User }) {
                   {saving ? 'Saving…' : draft.id === null ? 'Create user' : 'Save changes'}
                 </Button>
               </div>
+
+              {selectedUser && (
+                <div className="border-t pt-4">
+                  {/* key= remounts per user, so a create still in flight for the previous user
+                      can never show its key under the newly selected one. */}
+                  <ApiKeysSection key={selectedUser.id} user={selectedUser} />
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : (
